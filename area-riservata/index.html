@@ -230,6 +230,7 @@
         .adm-carton-row .adm-carton-auto { font-size: .78rem; color: #8a7d93; }
         @media (max-width: 620px) { .adm-carton-row { grid-template-columns: 1fr 80px; } .adm-carton-row > strong { grid-column: 1 / -1; } .adm-carton-row > .adm-carton-in { display: none; } }
         .pet-mfa-text { color: #685e72; line-height: 1.5; margin: -8px 0 16px; }
+        .pet-mfa-notice { margin: -6px 0 14px; padding: 10px 12px; border-radius: 10px; background: #fff7e6; border: 1px solid #f3d9a4; color: #5c4320; font-size: .92rem; line-height: 1.45; }
         .pet-mfa-steps { margin: 0 0 12px; padding-left: 1.3em; color: #3d3346; line-height: 1.5; }
         .pet-mfa-steps li { margin-bottom: 4px; }
         .pet-mfa-qr { display: block; margin: 8px auto 12px; width: 184px; height: 184px; padding: 8px; background: #fff; border: 1px solid #e8e0eb; border-radius: 12px; }
@@ -1012,10 +1013,11 @@
         <div class="app-brand"><img class="app-brand-logo" src="/assets/logo-24pet.png" width="38" height="38" alt=""><span>24Pet</span></div>
         <h1 id="pet-mfa-title">Codice di verifica</h1>
         <p id="pet-mfa-text" class="pet-mfa-text"></p>
+        <p id="pet-mfa-notice" class="pet-mfa-notice" hidden></p>
         <div id="pet-mfa-setup" class="pet-mfa-setup" hidden>
             <ol class="pet-mfa-steps">
                 <li>Apri <strong>Google Authenticator</strong> sul telefono e tocca <strong>+</strong>, poi «Scansiona un codice QR».</li>
-                <li>Inquadra questo codice: nell’app comparirà <strong>24Pet</strong>.</li>
+                <li>Inquadra questo codice: nell’app comparirà <strong>24Pet</strong> con sotto la tua email.</li>
                 <li>Scrivi qui sotto le 6 cifre che vedi.</li>
             </ol>
             <img id="pet-mfa-qr" class="pet-mfa-qr" width="184" height="184" alt="Codice QR da inquadrare con Google Authenticator">
@@ -7424,15 +7426,23 @@
 
         // Mostra la richiesta del codice e si risolve quando il codice è giusto.
         // mode: 'setup' (prima attivazione, con QR), 'login', 'expired' (48 ore senza usare la dashboard), 'recovery'
-        function askMfaCode(factorId, userId, mode, setup) {
+        function askMfaCode(factorId, userId, mode, setup, email, replaced) {
+            const entry = '«24Pet»' + (email ? ' (la voce con ' + email + ')' : '');
             const copy = {
                 setup: ['Attiva la verifica in due passaggi', 'Per entrare come amministratore, oltre alla password serve un codice di 6 cifre dall’app Google Authenticator. Si fa una volta sola: poi il codice si chiede su un dispositivo nuovo o se non usi la dashboard per 48 ore.'],
-                login: ['Codice di verifica', 'Apri Google Authenticator e scrivi il codice di 6 cifre di «24Pet».'],
-                expired: ['Codice di verifica', 'Non usi la dashboard da più di 48 ore: per sicurezza serve di nuovo il codice di «24Pet» da Google Authenticator.'],
-                recovery: ['Codice di verifica', 'Prima di scegliere la nuova password scrivi il codice di «24Pet» da Google Authenticator.']
+                login: ['Codice di verifica', 'Apri Google Authenticator e scrivi il codice di 6 cifre di ' + entry + '.'],
+                expired: ['Codice di verifica', 'Non usi la dashboard da più di 48 ore: per sicurezza serve di nuovo il codice di ' + entry + ' da Google Authenticator.'],
+                recovery: ['Codice di verifica', 'Prima di scegliere la nuova password scrivi il codice di ' + entry + ' da Google Authenticator.']
             }[mode];
             document.getElementById('pet-mfa-title').textContent = copy[0];
             document.getElementById('pet-mfa-text').textContent = copy[1];
+            const notice = document.getElementById('pet-mfa-notice');
+            notice.textContent = setup
+                ? (replaced
+                    ? 'Questo codice QR è nuovo: quello che avevi inquadrato prima non vale più. Nell’app cancella la voce «24Pet» con la tua email che hai già, poi inquadra questo.'
+                    : 'Se nell’app hai già una voce «24Pet» con la tua email (per esempio da un tentativo precedente), cancellala prima: vale solo il QR qui sotto.')
+                : '';
+            notice.hidden = !notice.textContent;
             document.getElementById('pet-mfa-setup').hidden = !setup;
             if (setup) {
                 document.getElementById('pet-mfa-qr').src = setup.qr_code;
@@ -7448,15 +7458,29 @@
             mfaStatus.textContent = '';
             mfaSubmit.disabled = false;
             if (!setup) setTimeout(() => mfaCode.focus(), 50);
-            return new Promise(resolve => { mfaPending = { factorId, userId, resolve }; });
+            return new Promise(resolve => { mfaPending = { factorId, userId, resolve, failures: 0, busy: false, lastCode: '' }; });
         }
 
         // Risolve true quando l'amministratore è verificato (sessione aal2 e attività nelle ultime 48 ore).
         async function petAdminMfa(check, session) {
+            // Con la rete del telefono la richiesta può restare appesa (app in secondo piano):
+            // massimo 10 secondi per tentativo, tre tentativi.
             const markActive = async () => {
-                const { data, error } = await api.rpc('admin_mark_active');
-                if (error) throw error;
-                return data === true;
+                let lastError = null;
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    try {
+                        const { data, error } = await Promise.race([
+                            api.rpc('admin_mark_active'),
+                            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000))
+                        ]);
+                        if (error) throw error;
+                        return data === true;
+                    } catch (e) {
+                        lastError = e;
+                        await new Promise(r => setTimeout(r, 1500));
+                    }
+                }
+                throw lastError;
             };
             const { data: level, error: levelError } = await api.auth.mfa.getAuthenticatorAssuranceLevel();
             if (levelError) throw levelError;
@@ -7467,11 +7491,14 @@
             if (check !== accessCheck) return false;
             const { data: factors, error } = await api.auth.mfa.listFactors();
             if (error) throw error;
-            let factorId = factors.totp[0]?.id, setup = null;
+            let factorId = factors.totp[0]?.id, setup = null, replaced = false;
             if (!factorId) {
-                // Tentativi di attivazione lasciati a metà: si rifà da capo con un QR nuovo
+                // Tentativi di attivazione lasciati a metà: si rifà da capo con un QR nuovo (e lo si dice)
                 for (const factor of factors.all) {
-                    if (factor.factor_type === 'totp' && factor.status !== 'verified') await api.auth.mfa.unenroll({ factorId: factor.id });
+                    if (factor.factor_type === 'totp' && factor.status !== 'verified') {
+                        await api.auth.mfa.unenroll({ factorId: factor.id });
+                        replaced = true;
+                    }
                 }
                 const { data: enrolled, error: enrollError } = await api.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Dashboard 24Pet', issuer: '24Pet' });
                 if (enrollError) throw enrollError;
@@ -7479,31 +7506,39 @@
                 setup = enrolled.totp;
             }
             if (check !== accessCheck) return false;
-            await askMfaCode(factorId, session.user.id, setup ? 'setup' : level?.currentLevel === 'aal2' ? 'expired' : 'login', setup);
+            await askMfaCode(factorId, session.user.id, setup ? 'setup' : level?.currentLevel === 'aal2' ? 'expired' : 'login', setup, session.user.email, replaced);
             if (check !== accessCheck) return false;
             authStore.remember(true);
-            if (!(await markActive())) throw new Error('mfa_not_active');
+            let active = false;
+            try { active = await markActive(); } catch { throw new Error('after_code'); }
+            if (!active) throw new Error('mfa_not_active');
             return true;
         }
 
         mfaForm.addEventListener('submit', async event => {
             event.preventDefault();
             const pending = mfaPending;
-            if (!pending) return;
+            if (!pending || pending.busy) return; // niente doppio invio (Invio + compilazione automatica)
             const code = mfaCode.value.replace(/\D/g, '');
             if (code.length !== 6) {
                 mfaStatus.textContent = 'Scrivi le 6 cifre che vedi nell’app.';
                 mfaCode.focus();
                 return;
             }
+            pending.busy = true;
+            pending.lastCode = code;
             mfaSubmit.disabled = true;
             mfaStatus.textContent = 'Verifica in corso…';
             try {
                 const { error } = await api.auth.mfa.challengeAndVerify({ factorId: pending.factorId, code });
                 if (error) {
-                    mfaStatus.textContent = error.status === 422 || /invalid|expired|verification/i.test(error.code || error.message || '')
-                        ? 'Codice non valido o scaduto. Scrivi quello che vedi ora sotto «24Pet» (cambia ogni 30 secondi).'
-                        : 'Verifica non riuscita. Controlla la connessione e riprova.';
+                    const wrong = error.status === 422 || /invalid|expired|verification/i.test(error.code || error.message || '');
+                    if (wrong) pending.failures++;
+                    mfaStatus.textContent = !wrong
+                        ? 'Verifica non riuscita. Controlla la connessione e riprova.'
+                        : pending.failures < 2
+                            ? 'Codice non valido o scaduto. Scrivi quello che vedi ora sotto «24Pet» (cambia ogni 30 secondi).'
+                            : 'Codice ancora non valido. Se nell’app hai più voci «24Pet», usa quella con la tua email: le altre sono di tentativi vecchi e vanno cancellate. Controlla anche che data e ora del telefono siano automatiche. Se non funziona nessuna, scrivi a info@24pet.it per azzerare la verifica.';
                     mfaCode.select();
                     return;
                 }
@@ -7517,11 +7552,14 @@
             } catch {
                 mfaStatus.textContent = 'Verifica non riuscita. Controlla la connessione e riprova.';
             } finally {
+                pending.busy = false;
                 mfaSubmit.disabled = false;
             }
         });
         mfaCode.addEventListener('input', () => {
-            if (mfaCode.value.replace(/\D/g, '').length === 6 && mfaPending && !mfaSubmit.disabled) mfaForm.requestSubmit();
+            const code = mfaCode.value.replace(/\D/g, '');
+            // Invio automatico alle 6 cifre, ma non di nuovo lo stesso codice appena rifiutato
+            if (code.length === 6 && mfaPending && !mfaPending.busy && code !== mfaPending.lastCode) mfaForm.requestSubmit();
         });
         document.getElementById('pet-mfa-cancel').addEventListener('click', async () => {
             mfaPending = null;
@@ -8947,8 +8985,10 @@
                 let verified = false;
                 try {
                     verified = await petAdminMfa(check, session);
-                } catch {
-                    if (check === accessCheck) showLogin('Verifica in due passaggi non riuscita. Ricarica la pagina per riprovare.');
+                } catch (e) {
+                    if (check === accessCheck) showLogin(e?.message === 'after_code'
+                        ? 'Codice accettato, ma la connessione si è interrotta. Ricarica la pagina: non servirà un nuovo codice.'
+                        : 'Verifica in due passaggi non riuscita. Ricarica la pagina per riprovare.');
                     return;
                 }
                 if (!verified || check !== accessCheck) return;
@@ -9184,7 +9224,7 @@
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { status.textContent = 'Scrivi la tua email qui sopra, poi premi «Password dimenticata?».'; document.getElementById('pet-email').focus(); return; }
             forgot.disabled = true;
             try { await api.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); } catch {}
-            status.textContent = 'Se l’indirizzo è registrato, ti arriverà un’email con il link per scegliere una nuova password. Controlla anche lo spam.';
+            status.textContent = 'Se l’indirizzo è registrato, ti arriverà un’email con il link per scegliere una nuova password. Controlla anche lo spam. Usa l’email più recente: ogni nuova richiesta annulla i link precedenti.';
             setTimeout(() => { forgot.disabled = false; }, 60000);
         });
 
@@ -9200,7 +9240,7 @@
         }
         if (urlHash.get('error_code')) {
             signedOutMessage = urlHash.get('error_code') === 'otp_expired'
-                ? 'Il link è scaduto o è già stato usato. Se era un invito, scrivi a info@24pet.it per riceverne uno nuovo; se era il cambio password, scrivi la tua email e premi di nuovo «Password dimenticata?».'
+                ? 'Il link è scaduto, è già stato usato o è stato sostituito da uno più recente. Se hai chiesto più email, apri solo l’ultima. Se era un invito, scrivi a info@24pet.it per riceverne uno nuovo; se era il cambio password, scrivi la tua email e premi di nuovo «Password dimenticata?».'
                 : 'Link non valido. Scrivi la tua email e premi di nuovo «Password dimenticata?».';
         } else if (isPasswordLink && urlHash.get('access_token') && urlHash.get('refresh_token')) {
             recoveryPending = true;
@@ -9231,7 +9271,7 @@
                         if (level?.nextLevel === 'aal2' && level.currentLevel !== 'aal2') {
                             const { data: factors } = await api.auth.mfa.listFactors();
                             const { data: current } = await api.auth.getSession();
-                            if (factors?.totp[0] && current?.session) await askMfaCode(factors.totp[0].id, current.session.user.id, 'recovery', null);
+                            if (factors?.totp[0] && current?.session) await askMfaCode(factors.totp[0].id, current.session.user.id, 'recovery', null, current.session.user.email);
                         }
                         showLogin(linkType === 'invite' ? 'Scegli la tua password per entrare.' : 'Scegli la nuova password per entrare.');
                         openPasswordDialog(true, linkType === 'invite');
