@@ -1309,10 +1309,10 @@
             </button>
             <button type="button" class="adm-label-choice" data-size="small" onclick="admPrintLabels('small')">
                 <span class="adm-label-shape adm-label-shape-small" aria-hidden="true"></span>
-                <span><strong>Piccola · 62 × 30 mm</strong><small>per le scatole piccole, con QR code</small></span>
+                <span><strong>Piccola · 62 × 29 mm</strong><small>per le scatole piccole, con QR code</small></span>
             </button>
         </div>
-        <p class="adm-note adm-label-tip">Nella finestra di stampa scegli come formato carta il rotolo da 62 mm <strong>continuo</strong> (o un formato personalizzato con la stessa misura dell’etichetta e margini a zero). Se scegli un’etichetta pretagliata mentre nella stampante c’è il rotolo continuo, la stampante dà «errore tipo di etichetta».</p>
+        <p class="adm-note adm-label-tip">Nella finestra di stampa il formato carta deve essere quello del rotolo montato: per le etichette pretagliate piccole scegli <strong>29 × 62 mm</strong> (può comparire anche come 62 × 29); con il rotolo <strong>continuo</strong> da 62 mm scegli «62 mm» o un formato personalizzato con la misura dell’etichetta e margini a zero. Se il formato non corrisponde al rotolo, la stampante dà «errore tipo di etichetta».</p>
     </dialog>
     <dialog class="pet-inbox-dialog adm-client-dialog adm-stock-dialog" id="adm-box-dialog" aria-labelledby="adm-box-dialog-title">
         <header>
@@ -5782,7 +5782,7 @@
         const o = orders.find(x => x.id === id);
         if (!o) return;
         const client = clients.find(c => c.codice === o.codiceCliente);
-        petPrint(admSmallLabelsHtml(o, client), 'Etichette piccole ' + admOrderNumber(o), '@page { size: 62mm 30mm; margin: 0; }');
+        petPrint(admSmallLabelsHtml(o, client), 'Etichette piccole ' + admOrderNumber(o), '@page { size: 62mm 29mm; margin: 0; }');
     }
     let admQrLoading = null;
     function admLoadQr() {
@@ -5804,7 +5804,7 @@
         for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
         return `<svg class="lab-qr" viewBox="-1 -1 ${n + 2} ${n + 2}" style="width:${sizeMm}mm;height:${sizeMm}mm" shape-rendering="crispEdges" aria-label="${admEsc(value)}"><path d="${d}"/></svg>`;
     }
-    // Etichetta piccola 62 × 30 mm: si legge al volo cosa c'è nella scatola, il QR si scansiona come il codice a barre
+    // Etichetta piccola 62 × 29 mm (rotolo pretagliato DK-11209): si legge al volo cosa c'è nella scatola, il QR si scansiona come il codice a barre
     function admSmallLabelsHtml(order, client) {
         const items = [];
         const sorted = [...(order.articoli || [])].sort((a, b) => (a.modello || '').localeCompare(b.modello || '') || (a.dimensione || '').localeCompare(b.dimensione || '') || (a.colore || '').localeCompare(b.colore || ''));
@@ -5816,9 +5816,9 @@
             ? `<div class="lab-logo"><img src="${logo}" alt=""></div>`
             : `<div class="lab-client">${admEsc(client?.nome || order.cliente || '')}</div>`;
         return `<style>
-            @page { size: 62mm 30mm; margin: 0; }
+            @page { size: 62mm 29mm; margin: 0; }
             body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #000; }
-            .lab { width: 62mm; height: 30mm; padding: 2mm 2mm 1.7mm 2.6mm; display: grid; grid-template-columns: minmax(0, 1fr) 19mm; gap: 2.2mm; overflow: hidden; break-after: page; page-break-after: always; }
+            .lab { width: 62mm; height: 29mm; padding: 1.8mm 2mm 1.6mm 2.6mm; display: grid; grid-template-columns: minmax(0, 1fr) 19mm; gap: 2.2mm; overflow: hidden; break-after: page; page-break-after: always; }
             .lab:last-child { break-after: auto; page-break-after: auto; }
             .lab-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
             .lab-logo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: flex-start; padding-bottom: 1mm; }
@@ -5842,7 +5842,7 @@
                     <span>Misura <b>${admEsc(a.dimensione || '—')}</b></span>
                     <span>Colore <b>${admEsc(a.colore || '—')}</b></span></div>
                 </div>
-                <div class="lab-right">${code ? admQrSvg(code, 17) + `<span class="lab-sku">${admEsc(code)}</span>` : ''}
+                <div class="lab-right">${code ? admQrSvg(code, 16.5) + `<span class="lab-sku">${admEsc(code)}</span>` : ''}
                     <span class="lab-order">24Pet · ${admEsc(admOrderNumber(order))}</span>
                     <span class="lab-count">${i + 1}/${total}</span></div></section>`;
         }).join('');
