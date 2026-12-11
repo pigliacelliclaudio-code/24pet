@@ -415,6 +415,18 @@
         .adm-scan-bar { display: block; height: 8px; border-radius: 99px; background: #fff; overflow: hidden; }
         .adm-scan-bar i { display: block; height: 100%; background: currentColor; transition: width .2s; }
         .adm-print-dialog { width: min(640px, calc(100vw - 24px)); }
+        .adm-label-dialog { width: min(460px, calc(100vw - 24px)); }
+        .adm-label-choices { display: grid; gap: 10px; padding: 14px 24px 4px; }
+        .adm-label-choice { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 1px solid #e4dbe8; border-radius: 14px; background: #fff; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+        .adm-label-choice:hover, .adm-label-choice:focus, .adm-label-choice:focus-visible { border-color: var(--accent); background: #fbf6fc; color: inherit; }
+        .adm-label-choice.is-last { border-color: var(--accent); }
+        .adm-label-choice strong { display: block; font-size: 1rem; }
+        .adm-label-choice small { display: block; color: #7a6e83; font-size: .85rem; }
+        .adm-label-shape { flex: none; display: block; border: 2px solid #3d3346; border-radius: 3px; background: #fff; }
+        .adm-label-shape-big { width: 25px; height: 40px; }
+        .adm-label-shape-small { width: 25px; height: 12px; margin: 14px 0; }
+        .adm-label-tip { margin: 8px 0 0; padding: 0 24px 22px; font-size: .85rem; line-height: 1.45; }
+        @media (max-width: 520px) { .adm-label-choices { padding: 12px 16px 4px; } .adm-label-tip { padding: 0 16px 18px; } }
         .adm-eta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 10px; font-weight: 600; color: var(--plum); }
         .adm-eta-line .material-icons { font-size: 20px; color: var(--accent); }
         .adm-eta-line small { flex-basis: 100%; font-weight: 400; color: var(--muted); padding-left: 30px; }
@@ -1284,6 +1296,23 @@
             <span id="adm-print-saved" class="adm-print-saved" role="status"></span>
             <button type="button" class="adm-action adm-action-primary" onclick="admClosePrintList()">Fatto</button>
         </footer>
+    </dialog>
+    <dialog class="pet-inbox-dialog adm-client-dialog adm-stock-dialog adm-label-dialog" id="adm-label-dialog" aria-labelledby="adm-label-dialog-title">
+        <header>
+            <div><h2 id="adm-label-dialog-title">Etichette</h2><p id="adm-label-dialog-sub" class="adm-note"></p></div>
+            <button class="pet-inbox-close" type="button" aria-label="Chiudi" onclick="document.getElementById('adm-label-dialog').close()"><i class="material-icons" aria-hidden="true">close</i></button>
+        </header>
+        <div class="adm-label-choices">
+            <button type="button" class="adm-label-choice" data-size="big" onclick="admPrintLabels('big')">
+                <span class="adm-label-shape adm-label-shape-big" aria-hidden="true"></span>
+                <span><strong>Grande · 62 × 100 mm</strong><small>con logo del cliente, codice a barre</small></span>
+            </button>
+            <button type="button" class="adm-label-choice" data-size="small" onclick="admPrintLabels('small')">
+                <span class="adm-label-shape adm-label-shape-small" aria-hidden="true"></span>
+                <span><strong>Piccola · 62 × 30 mm</strong><small>per le scatole piccole, con QR code</small></span>
+            </button>
+        </div>
+        <p class="adm-note adm-label-tip">Nella finestra di stampa scegli come formato carta il rotolo da 62 mm <strong>continuo</strong> (o un formato personalizzato con la stessa misura dell’etichetta e margini a zero). Se scegli un’etichetta pretagliata mentre nella stampante c’è il rotolo continuo, la stampante dà «errore tipo di etichetta».</p>
     </dialog>
     <dialog class="pet-inbox-dialog adm-client-dialog adm-stock-dialog" id="adm-box-dialog" aria-labelledby="adm-box-dialog-title">
         <header>
@@ -5403,7 +5432,7 @@
             action('receipt', 'Conferma d’ordine', () => stampaRiepilogoCliente(o.id)),
             action('checklist', 'Lista di stampa', () => admOpenPrintList(o.id), 'adm-action-primary'),
             action('print', 'Scheda produzione', () => stampaSchedaProduzioneSingola(o.id)),
-            action('label', 'Etichette', () => stampaEtichetteOrdine(o.id)),
+            action('label', 'Etichette', () => admOpenLabelDialog(o.id)),
             action('fact_check', 'Controlla spedizione', () => admOpenScanner(o.id)),
             action('edit', 'Modifica', () => preparaModificaOrdine(o.id)),
             action('delete', 'Elimina', () => eliminaOrdine(o.id), 'adm-action-danger')
@@ -5715,6 +5744,83 @@
         if (!(o.articoli || []).length) { M.toast({ html: 'L’ordine non ha articoli', classes: 'rounded' }); return; }
         const client = clients.find(c => c.codice === o.codiceCliente);
         petPrint(admLabelsHtml(o, client), 'Etichette ' + admOrderNumber(o), '@page { size: 62mm 100mm; margin: 0; }');
+    }
+
+    // Formato dell'etichetta scelto al momento della stampa (l'ultimo resta evidenziato)
+    let admLabelOrderId = null;
+    function admOpenLabelDialog(idOrdine) {
+        const o = orders.find(x => x.id === idOrdine);
+        if (!o) return;
+        if (!(o.articoli || []).length) { M.toast({ html: 'L’ordine non ha articoli', classes: 'rounded' }); return; }
+        admLabelOrderId = idOrdine;
+        const n = (o.articoli || []).reduce((t, a) => t + admQty(a), 0);
+        document.getElementById('adm-label-dialog-sub').textContent = (o.cliente || 'Ordine') + ' · ' + admOrderNumber(o) + ' · ' + n + (n === 1 ? ' etichetta' : ' etichette');
+        let last = 'big';
+        try { last = localStorage.getItem('24pet_label_size') || 'big'; } catch {}
+        for (const b of document.querySelectorAll('.adm-label-choice')) b.classList.toggle('is-last', b.dataset.size === last);
+        document.getElementById('adm-label-dialog').showModal();
+        document.querySelector('.adm-label-choice.is-last')?.focus();
+    }
+    async function admPrintLabels(size) {
+        const id = admLabelOrderId;
+        document.getElementById('adm-label-dialog').close();
+        try { localStorage.setItem('24pet_label_size', size); } catch {}
+        if (size !== 'small') { stampaEtichetteOrdine(id); return; }
+        const o = orders.find(x => x.id === id);
+        if (!o) return;
+        try { await admLoadQr(); } catch { M.toast({ html: 'QR code non disponibile: controlla la connessione e riprova', classes: 'rounded' }); return; }
+        const client = clients.find(c => c.codice === o.codiceCliente);
+        petPrint(admSmallLabelsHtml(o, client), 'Etichette piccole ' + admOrderNumber(o), '@page { size: 62mm 30mm; margin: 0; }');
+    }
+    let admQrLoading = null;
+    function admLoadQr() {
+        if (window.qrcode) return Promise.resolve(window.qrcode);
+        return admQrLoading ||= new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = '/assets/vendor/qrcode-generator-1.4.4.js';
+            script.onload = () => window.qrcode ? resolve(window.qrcode) : reject(new Error('qr'));
+            script.onerror = () => { admQrLoading = null; reject(new Error('qr')); };
+            document.head.append(script);
+        });
+    }
+    function admQrSvg(value, sizeMm) {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(value, /^[0-9A-Z $%*+\-./:]*$/.test(value) ? 'Alphanumeric' : 'Byte');
+        qr.make();
+        const n = qr.getModuleCount();
+        let d = '';
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+        return `<svg class="lab-qr" viewBox="-1 -1 ${n + 2} ${n + 2}" style="width:${sizeMm}mm;height:${sizeMm}mm" shape-rendering="crispEdges" aria-label="${admEsc(value)}"><path d="${d}"/></svg>`;
+    }
+    // Etichetta piccola 62 × 30 mm: si legge al volo cosa c'è nella scatola, il QR si scansiona come il codice a barre
+    function admSmallLabelsHtml(order, client) {
+        const items = [];
+        const sorted = [...(order.articoli || [])].sort((a, b) => (a.modello || '').localeCompare(b.modello || '') || (a.dimensione || '').localeCompare(b.dimensione || '') || (a.colore || '').localeCompare(b.colore || ''));
+        for (const a of sorted) for (let i = 0; i < admQty(a); i++) items.push(a);
+        const total = items.length;
+        const who = admEsc(client?.nome || order.cliente || '');
+        return `<style>
+            @page { size: 62mm 30mm; margin: 0; }
+            body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #000; }
+            .lab { width: 62mm; height: 30mm; padding: 2mm 2.5mm 2mm 2mm; display: flex; align-items: center; gap: 2.2mm; overflow: hidden; break-after: page; page-break-after: always; }
+            .lab:last-child { break-after: auto; page-break-after: auto; }
+            .lab-qr { flex: none; fill: #000; }
+            .lab-noqr { flex: none; width: 19mm; }
+            .lab-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5mm; }
+            .lab-who { font-size: 2.3mm; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .lab-info strong { font-size: 3.7mm; font-weight: 800; line-height: 1.05; overflow-wrap: anywhere; max-height: 7.8mm; overflow: hidden; }
+            .lab-facts { font-size: 2.9mm; line-height: 1.15; }
+            .lab-facts b { font-weight: 800; }
+            .lab-sku { font-family: "SF Mono", Menlo, monospace; font-size: 2.2mm; letter-spacing: .1mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .lab-foot { display: flex; justify-content: space-between; font-size: 2.1mm; }
+        </style>` + items.map((a, i) => {
+            const code = admItemCode(a);
+            return `<section class="lab">${code ? admQrSvg(code, 19) : '<span class="lab-noqr"></span>'}
+                <div class="lab-info"><span class="lab-who">${who}</span><strong>${admEsc(a.modello)}</strong>
+                <span class="lab-facts">Misura <b>${admEsc(a.dimensione || '—')}</b> · <b>${admEsc(a.colore || '—')}</b></span>
+                ${code ? `<span class="lab-sku">${admEsc(code)}</span>` : ''}
+                <span class="lab-foot"><span>24Pet · ${admEsc(admOrderNumber(order))}</span><span>${i + 1}/${total}</span></span></div></section>`;
+        }).join('');
     }
 
     // Logo del cliente (salvato nella scheda come immagine ridotta)
