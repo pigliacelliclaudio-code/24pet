@@ -1305,7 +1305,7 @@
         <div class="adm-label-choices">
             <button type="button" class="adm-label-choice" data-size="big" onclick="admPrintLabels('big')">
                 <span class="adm-label-shape adm-label-shape-big" aria-hidden="true"></span>
-                <span><strong>Grande · 62 × 100 mm</strong><small>con logo del cliente, codice a barre</small></span>
+                <span><strong>Grande · 62 × 100 mm</strong><small>logo grande, icona del modello, QR code</small></span>
             </button>
             <button type="button" class="adm-label-choice" data-size="small" onclick="admPrintLabels('small')">
                 <span class="adm-label-shape adm-label-shape-small" aria-hidden="true"></span>
@@ -5722,20 +5722,27 @@
             .lab-model { display: flex; align-items: center; gap: 3mm; }
             .lab-model svg { width: 17mm; height: 17mm; flex: none; }
             .lab-model strong { font-size: 6.2mm; font-weight: 800; line-height: 1.05; }
-            .lab-facts { margin: 3.5mm 0 0; display: grid; grid-template-columns: auto 1fr; gap: 1.6mm 2.5mm; font-size: 4.8mm; line-height: 1.15; }
-            .lab-facts dt { font-weight: 400; }
-            .lab-facts dd { margin: 0; font-weight: 800; }
-            .lab-code { margin-top: auto; text-align: center; }
-            .lab-barcode { display: block; margin: 0 auto; fill: #000; }
-            .lab-code span { display: block; margin-top: .8mm; font-family: "SF Mono", Menlo, monospace; font-size: 3.2mm; letter-spacing: .2mm; }
-            .lab-foot { display: flex; justify-content: space-between; margin-top: 1.5mm; font-size: 2.6mm; }
+            /* In basso: misura e colore a sinistra, QR a destra con codice e ordine sotto (come l'etichetta piccola) */
+            .lab-bottom { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr) 25mm; gap: 3mm; align-items: end; }
+            .lab-facts { margin: 0; display: flex; flex-direction: column; gap: 1.2mm; }
+            .lab-facts dt { font-size: 3mm; line-height: 1.1; }
+            .lab-facts dd { margin: 0 0 1mm; font-size: 4.8mm; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+            .lab-right { display: flex; flex-direction: column; align-items: center; }
+            .lab-qr { flex: none; fill: #000; }
+            .lab-sku, .lab-order { width: 25mm; text-align: center; line-height: 1.15; }
+            .lab-sku { margin-top: .6mm; font-family: "SF Mono", Menlo, monospace; font-size: 2.3mm; overflow-wrap: anywhere; }
+            .lab-order { margin-top: .4mm; font-size: 2.3mm; }
+            .lab-count { align-self: flex-end; margin-top: 1.2mm; font-size: 2.8mm; font-weight: 700; }
         </style>` + items.map((a, i) => {
             const code = admItemCode(a);
             return `<section class="lab">${head}<div class="lab-rule"></div>
                 <div class="lab-model">${admLabelPictogram(a.modello)}<strong>${admEsc(a.modello)}</strong></div>
-                <dl class="lab-facts"><dt>Misura</dt><dd>${admEsc(a.dimensione || '—')}</dd><dt>Colore</dt><dd>${admEsc(a.colore || '—')}</dd></dl>
-                <div class="lab-code">${code ? admBarcodeSvg(code, 13) + `<span>${admEsc(code)}</span>` : ''}</div>
-                <div class="lab-foot"><span>24Pet · ${admEsc(admOrderNumber(order))}</span><span>${i + 1}/${total}</span></div></section>`;
+                <div class="lab-bottom">
+                    <dl class="lab-facts"><dt>Misura</dt><dd>${admEsc(a.dimensione || '—')}</dd><dt>Colore</dt><dd>${admEsc(a.colore || '—')}</dd></dl>
+                    <div class="lab-right">${code ? admQrSvg(code, 24) + `<span class="lab-sku">${admEsc(code)}</span>` : ''}
+                        <span class="lab-order">24Pet · ${admEsc(admOrderNumber(order))}</span>
+                        <span class="lab-count">${i + 1}/${total}</span></div>
+                </div></section>`;
         }).join('');
     }
     function stampaEtichetteOrdine(idOrdine) {
@@ -5765,10 +5772,11 @@
         const id = admLabelOrderId;
         document.getElementById('adm-label-dialog').close();
         try { localStorage.setItem('24pet_label_size', size); } catch {}
+        // Lo stesso QR sulle grandi e sulle piccole
+        try { await admLoadQr(); } catch { M.toast({ html: 'QR code non disponibile: controlla la connessione e riprova', classes: 'rounded' }); return; }
         if (size !== 'small') { stampaEtichetteOrdine(id); return; }
         const o = orders.find(x => x.id === id);
         if (!o) return;
-        try { await admLoadQr(); } catch { M.toast({ html: 'QR code non disponibile: controlla la connessione e riprova', classes: 'rounded' }); return; }
         const client = clients.find(c => c.codice === o.codiceCliente);
         petPrint(admSmallLabelsHtml(o, client), 'Etichette piccole ' + admOrderNumber(o), '@page { size: 62mm 30mm; margin: 0; }');
     }
