@@ -5804,7 +5804,7 @@
         for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
         return `<svg class="lab-qr" viewBox="-1 -1 ${n + 2} ${n + 2}" style="width:${sizeMm}mm;height:${sizeMm}mm" shape-rendering="crispEdges" aria-label="${admEsc(value)}"><path d="${d}"/></svg>`;
     }
-    // Etichetta piccola 62 × 29 mm (rotolo pretagliato DK-11209): si legge al volo cosa c'è nella scatola, il QR si scansiona come il codice a barre
+    // Etichetta piccola 62 × 29 mm (rotolo pretagliato DK-11209): margini larghi, la stampante non stampa sui bordi: si legge al volo cosa c'è nella scatola, il QR si scansiona come il codice a barre
     function admSmallLabelsHtml(order, client) {
         const items = [];
         const sorted = [...(order.articoli || [])].sort((a, b) => (a.modello || '').localeCompare(b.modello || '') || (a.dimensione || '').localeCompare(b.dimensione || '') || (a.colore || '').localeCompare(b.colore || ''));
@@ -5818,7 +5818,7 @@
         return `<style>
             @page { size: 62mm 29mm; margin: 0; }
             body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #000; }
-            .lab { width: 62mm; height: 29mm; padding: 1.8mm 2mm 1.6mm 2.6mm; display: grid; grid-template-columns: minmax(0, 1fr) 19mm; gap: 2.2mm; overflow: hidden; break-after: page; page-break-after: always; }
+            .lab { width: 62mm; height: 29mm; padding: 2mm 3mm 4.2mm 3mm; display: grid; grid-template-columns: minmax(0, 1fr) 16.5mm; gap: 2.2mm; overflow: hidden; break-after: page; page-break-after: always; }
             .lab:last-child { break-after: auto; page-break-after: auto; }
             .lab-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
             .lab-logo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: flex-start; padding-bottom: 1mm; }
@@ -5826,13 +5826,13 @@
             .lab-client { flex: 1; min-height: 0; display: flex; align-items: center; font-size: 3.4mm; font-weight: 800; line-height: 1.1; overflow: hidden; padding-bottom: 1mm; }
             .lab-lines { display: flex; flex-direction: column; gap: .45mm; }
             /* I nomi lunghi (es. «Quadro con calco», «Amaranto vellutato») vanno a capo invece di essere tagliati: il logo si stringe */
-            .lab-lines span { font-size: 3.05mm; line-height: 1.12; overflow-wrap: anywhere; }
+            .lab-lines span { font-size: 2.85mm; line-height: 1.12; overflow-wrap: anywhere; }
             .lab-lines b { font-weight: 800; }
             .lab-right { min-height: 0; display: flex; flex-direction: column; align-items: center; }
             .lab-qr { flex: none; fill: #000; }
-            .lab-sku, .lab-order { width: 19mm; text-align: center; line-height: 1.15; }
-            .lab-sku { margin-top: .5mm; font-family: "SF Mono", Menlo, monospace; font-size: 1.85mm; overflow-wrap: anywhere; }
-            .lab-order { margin-top: .4mm; font-size: 1.9mm; }
+            .lab-sku, .lab-order { width: 16.5mm; text-align: center; line-height: 1.15; }
+            .lab-sku { margin-top: .4mm; font-family: "SF Mono", Menlo, monospace; font-size: 1.7mm; overflow-wrap: anywhere; }
+            .lab-order { margin-top: .3mm; font-size: 1.75mm; }
             .lab-count { margin-top: auto; align-self: flex-end; font-size: 2.2mm; font-weight: 700; }
         </style>` + items.map((a, i) => {
             const code = admItemCode(a);
@@ -5842,7 +5842,7 @@
                     <span>Misura <b>${admEsc(a.dimensione || '—')}</b></span>
                     <span>Colore <b>${admEsc(a.colore || '—')}</b></span></div>
                 </div>
-                <div class="lab-right">${code ? admQrSvg(code, 16.5) + `<span class="lab-sku">${admEsc(code)}</span>` : ''}
+                <div class="lab-right">${code ? admQrSvg(code, 14) + `<span class="lab-sku">${admEsc(code)}</span>` : ''}
                     <span class="lab-order">24Pet · ${admEsc(admOrderNumber(order))}</span>
                     <span class="lab-count">${i + 1}/${total}</span></div></section>`;
         }).join('');
