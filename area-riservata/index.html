@@ -392,7 +392,7 @@
         .adm-scan-body > * { flex-shrink: 0; }
         .adm-scan-view { position: relative; overflow: hidden; border-radius: 12px; background: #111; aspect-ratio: 4 / 3; max-height: 46vh; max-height: 46dvh; }
         .adm-scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .adm-scan-frame { position: absolute; left: 8%; right: 8%; top: 32%; bottom: 32%; border: 3px solid #ffffffd9; border-radius: 10px; box-shadow: 0 0 0 999px #0000004d; transition: border-color .2s; }
+        .adm-scan-frame { position: absolute; left: 50%; top: 50%; height: 68%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid #ffffffd9; border-radius: 10px; box-shadow: 0 0 0 999px #0000004d; transition: border-color .2s; }
         .adm-scan-frame.is-ok { animation: adm-scan-ok .7s; }
         .adm-scan-frame.is-warn { animation: adm-scan-warn .7s; }
         .adm-scan-frame.is-bad { animation: adm-scan-bad .9s; }
@@ -5804,7 +5804,7 @@
         for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
         return `<svg class="lab-qr" viewBox="-1 -1 ${n + 2} ${n + 2}" style="width:${sizeMm}mm;height:${sizeMm}mm" shape-rendering="crispEdges" aria-label="${admEsc(value)}"><path d="${d}"/></svg>`;
     }
-    // Etichetta piccola 62 × 29 mm (rotolo pretagliato DK-11209): margini larghi, la stampante non stampa sui bordi: si legge al volo cosa c'è nella scatola, il QR si scansiona come il codice a barre
+    // Etichetta piccola 62 × 29 mm (rotolo pretagliato DK-11209): margini larghi, la stampante non stampa sui bordi: si legge al volo cosa c'è nella scatola, il QR si scansiona con «Scansiona» e con il controllo spedizione
     function admSmallLabelsHtml(order, client) {
         const items = [];
         const sorted = [...(order.articoli || [])].sort((a, b) => (a.modello || '').localeCompare(b.modello || '') || (a.dimensione || '').localeCompare(b.dimensione || '') || (a.colore || '').localeCompare(b.colore || ''));
@@ -5891,7 +5891,7 @@
     }
 
 
-    // === SCANSIONE CODICI A BARRE (fotocamera del telefono) ===
+    // === SCANSIONE QR CODE E CODICI A BARRE (fotocamera del telefono): le etichette nuove hanno il QR, le vecchie il codice a barre ===
     let admScanState = null;
     let admScannerLib = null;
     function admLoadScanner() {
@@ -5970,7 +5970,7 @@
                 : 'Non riesco ad avviare la fotocamera. Puoi scrivere il codice qui sotto.';
             return;
         }
-        status.textContent = 'Inquadra il codice a barre dell’etichetta.';
+        status.textContent = 'Inquadra il QR code dell’etichetta (le etichette vecchie con il codice a barre si leggono ancora).';
         const video = document.getElementById('adm-scan-video');
         const tick = async () => {
             if (admScanState !== state || !state.stream) return;
@@ -5997,7 +5997,9 @@
         const code = String(raw || '').trim().toUpperCase();
         if (!code) return;
         const now = Date.now();
-        if (!manual && code === state.last && now - state.lastAt < 1800) return;
+        // Finché la stessa etichetta resta inquadrata non si conta di nuovo: va tolta dalla vista per almeno 1,5 secondi
+        // (il QR si legge molto più in fretta del codice a barre)
+        if (!manual && code === state.last && now - state.lastAt < 1500) { state.lastAt = now; return; }
         state.last = code; state.lastAt = now;
         const info = admParseCode(code);
         const result = document.getElementById('adm-scan-result');
